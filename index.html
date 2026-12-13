@@ -3175,7 +3175,7 @@ async function linkCitationsZip(zip, refs, opt={}){
     for (let j=spans.length-1;j>=0;j--){
       const c=spans[j]; res.cites++;
       const hit=(opt.manualHit && opt.manualHit(c)) || citeMatch({who:c.who, year:c.year}, refs).hit; const name=hit && target.get(hit);
-      if (!name){ const k=fold(c.who)+"|"+yearKey(c.year); if (!res.miss.has(k)) res.miss.set(k,{who:c.who.trim(), year:c.year, raw:text.slice(c.s,c.e), why: hit?"entri tidak ditemukan di berkas":`tidak ada di daftar ${opt.label||"rujukan"}`}); continue; }
+      if (!name){ const k=fold(c.who)+"|"+yearKey(c.year); if (!res.miss.has(k)) res.miss.set(k,{who:c.who.trim(), year:c.year, raw:text.slice(c.s,c.e), ctx:text.slice(Math.max(0,text.lastIndexOf(". ",c.s)+2), (text.indexOf(". ",c.e)+1||text.length+1)-1), why: hit?"entri tidak ditemukan di berkas":`tidak ada di daftar ${opt.label||"rujukan"}`}); continue; }
       const {map}=charMap(p); let isM=false; for (let i=c.s;i<c.e;i++) if (map[i] && managed.has(map[i].r)){ isM=true; break; }
       if (isM){ res.managed++; continue; }
       const runs=isolateRange(p, c.s, c.e);
@@ -3234,6 +3234,7 @@ async function linkDownload(){
     return saveFile(`Naskah_Bertaut_${baseName()}.docx`, r.blob, `${r.linked} kutipan ditautkan ke daftar rujukan.`);
   }catch(e){ console.error(e); toast("Naskah bertaut gagal dibuat: "+(e.message||e)); }
 }
+function linkCtx(c){ if (c.ctx) return c.ctx; const L=S.local; const p=L&&L.M.paras[c.p]; if (!p) return ""; const t=p.text; const at=t.indexOf(c.raw||""); if (at<0) return t.slice(0,300); const a=t.lastIndexOf(". ", at), b=t.indexOf(". ", at); return t.slice(a<0?0:a+2, b<0?t.length:b); }
 function linkCard(){
   const pv=linkCitePreview(); if (!pv) return "";
   const R=S.linkRes; const art=S.local.art; const lbl=art?"rujukan":"pustaka";
@@ -3244,7 +3245,7 @@ function linkCard(){
     <button class="btn primary sm" data-act="linkdl">${icon(IC.doc)}Unduh naskah bertaut (.docx)</button>
     ${S.local.art?`<button class="btn sm" data-view="copyedit">Pakai di Copyediting →</button>`:""}<span class="small muted">${R?`Terakhir: <b>${R.linked}</b> kutipan ditautkan ke ${R.marked} entri ${lbl}`:`${pv.ok} dari ${pv.total} kutipan punya pasangan di daftar ${lbl}`}</span></div>
     ${R&&(R.managed||R.skipped)?`<div class="notice" style="margin-top:12px">${icon(IC.info)}<div>${R.managed?`<b>${R.managed}</b> kutipan dibuat oleh pengelola referensi (EndNote, Zotero, atau Mendeley) sehingga tidak diubah; aktifkan tautannya dari pengelola tersebut (EndNote: <i>Configure Bibliography › Link in-text citations to references</i>). `:""}${R.skipped?`<b>${R.skipped}</b> kutipan berada di teks dengan lacak perubahan atau struktur khusus dan dilewati; terima semua perubahan lalu unduh lagi.`:""}</div></div>`:""}
-    ${missList.length?`<div class="notice err" style="margin-top:12px">${icon(IC.warn)}<div><b>${missList.length} kutipan tidak punya pasangan di daftar ${lbl}</b>, sehingga tidak bisa ditautkan:<ul class="blist" style="margin:6px 0 0">${missList.slice(0,30).map(c=>`<li>${esc(c.raw||`${c.who} (${c.year})`)}${c.why?` <span class="muted">· ${esc(c.why)}</span>`:""}</li>`).join("")}${missList.length>30?`<li>… dan ${missList.length-30} lainnya</li>`:""}</ul></div></div>`:`<div class="notice" style="margin-top:12px">${icon(IC.check)}<div>Semua kutipan punya pasangan di daftar ${lbl}.</div></div>`}
+    ${missList.length?`<div class="notice err" style="margin-top:12px">${icon(IC.warn)}<div><b>${missList.length} kutipan tidak punya pasangan di daftar ${lbl}</b>, sehingga tidak bisa ditautkan:<ul class="blist" style="margin:6px 0 0">${missList.slice(0,30).map(c=>`<li>${esc(c.raw||`${c.who} (${c.year})`)}${c.why?` <span class="muted">· ${esc(c.why)}</span>`:""}${citeSearchLinks(c.who, c.year, linkCtx(c), c.raw)}</li>`).join("")}${missList.length>30?`<li>… dan ${missList.length-30} lainnya</li>`:""}</ul></div></div>`:`<div class="notice" style="margin-top:12px">${icon(IC.check)}<div>Semua kutipan punya pasangan di daftar ${lbl}.</div></div>`}
     ${R&&R.uncited.length?`<p class="small muted" style="margin:10px 0 0">Entri ${lbl} yang tidak ditautkan dari kutipan mana pun: ${esc(R.uncited.join(", "))}.</p>`:""}
   </div>`;
 }
@@ -3281,7 +3282,7 @@ function ceResolve(E){
     for (const c of citeSpans(plain)){
       total++; const key=ceKey(c.who, c.year);
       if (keys.has(key)){ keys.get(key).n++; continue; }
-      const o={key, who:c.who.replace(/\s+/g," ").trim(), year:c.year, raw:plain.slice(c.s,c.e).replace(/\s+/g," ").trim(), n:1, ref:null, how:"none", warn:""};
+      const sa=plain.lastIndexOf(". ", c.s), sb=plain.indexOf(". ", c.e); const o={key, who:c.who.replace(/\s+/g," ").trim(), year:c.year, raw:plain.slice(c.s,c.e).replace(/\s+/g," ").trim(), ctx:plain.slice(sa<0?0:sa+2, sb<0?plain.length:sb).replace(/\s+/g," ").trim(), n:1, ref:null, how:"none", warn:""};
       const mt = man[key] && byText.get(man[key]);
       if (mt){ o.ref=mt; o.how="manual"; }
       else {
@@ -3416,7 +3417,9 @@ document.addEventListener("toggle", e=>{ const d=e.target; if (d && d.matches &&
 document.addEventListener("click", e=>{
   const c=e.target.closest && e.target.closest(".tp .cecite"); if (c){ e.preventDefault(); return ceCiteClick(c); }
   const r=e.target.closest && e.target.closest(".tp .tp-ref.mk"); if (r && ceState().pickCite){ e.preventDefault(); return ceRefClick(r); }
-  const b=e.target.closest && e.target.closest("button[data-cer]"); if (b && !b.disabled){ e.preventDefault(); const [k,i]=b.dataset.cer.split(":");
+  const b=e.target.closest && e.target.closest("button[data-cer]"); if (b && !b.disabled){ e.preventDefault(); const cx=b.dataset.cer.indexOf(":"); const k=b.dataset.cer.slice(0,cx), i=b.dataset.cer.slice(cx+1);
+    if (k==="find") return ceFind(decodeURIComponent(i));
+    if (k==="fadd"){ const [key,n]=i.split("|"); return ceFindAdd(decodeURIComponent(key), +n); }
     if (k==="tidy") return ceTidyRefs(); if (k==="apply") return ceRefApply(+i); if (k==="drop"){ const C=ceState(); const raw=C.E.rujukan[+i]; if (C.refChk) delete C.refChk[raw]; return render(); }
     if (k==="unman"){ const C=ceState(); delete (C.manual||{})[decodeURIComponent(i)]; C.linkRes=null; return render(); }
     if (k==="cancel"){ const C=ceState(); C.pending=null; C.pickCite=null; return render(); }
@@ -3440,15 +3443,90 @@ function ceRefPanel(C){
   return `<div class="card crp"><h3 style="display:flex;align-items:center">Sitasi &amp; rujukan<span class="badge ${diff?"":"ok"}">${diff?`${diff} selisih`:"cocok"}</span></h3>
     <p class="small" style="margin:-2px 0 8px"><b>${R.total}</b> sitasi di teks · <b>${R.refs.length}</b> rujukan · <b>${R.usedRefs.size}</b> rujukan terhubung</p>
     ${C.pending||C.pickCite?`<div class="notice" style="margin-bottom:8px">${icon(IC.info)}<div class="small">${C.pending?"Klik sitasi di pratinjau untuk ditautkan ke rujukan terpilih.":"Klik entri rujukannya di Daftar Rujukan pratinjau."} <button class="linkish" data-cer="cancel:0">Batal</button></div></div>`:""}
-    ${sec("Sitasi tanpa rujukan", R.noref.length, R.noref.map(c=>`<div class="it"><button class="lk" data-cer="goc:${encodeURIComponent(c.key)}">${esc(c.who)} (${esc(c.year)})</button>${c.n>1?` <span class="muted">${c.n}×</span>`:""}<div class="why">Tidak ada di Daftar Rujukan. Tambahkan entrinya, atau klik sitasi di pratinjau lalu klik rujukannya.</div></div>`).join(""), R.noref.length>0)}
+    ${sec("Sitasi tanpa rujukan", R.noref.length, R.noref.map(c=>`<div class="it"><button class="lk" data-cer="goc:${encodeURIComponent(c.key)}">${esc(c.who)} (${esc(c.year)})</button>${c.n>1?` <span class="muted">${c.n}×</span>`:""}<div class="why">Tidak ada di Daftar Rujukan. Telusuri sumbernya, atau klik sitasi di pratinjau lalu klik rujukannya.</div>${ceFindBox(c)}</div>`).join(""), R.noref.length>0)}
     ${sec("Rujukan tidak dikutip", R.uncited.length, R.uncited.map(r=>{ const k=idxOf(r), raw=E.rujukan[rawIdx(r)]; return `<div class="it"><button class="lk" data-cer="gor:${k}">${esc(r.surname)} (${r.year??"t.t."})</button><div class="acts"><button class="btn sm" data-cer="link:${k}">🔗 Tautkan</button><button class="btn sm" data-cer="chk:${k}">Periksa</button><button class="btn sm" data-cer="del:${k}">Hapus</button></div>${chkBox(raw)}</div>`; }).join(""), R.uncited.length>0)}
-    ${sec("Perlu diperiksa", R.check.length, R.check.map(c=>`<div class="it"><button class="lk" data-cer="goc:${encodeURIComponent(c.key)}">${esc(c.who)} (${esc(c.year)})</button><div class="why">${esc(c.warn)}</div></div>`).join(""), R.check.length>0)}
+    ${sec("Perlu diperiksa", R.check.length, R.check.map(c=>`<div class="it"><button class="lk" data-cer="goc:${encodeURIComponent(c.key)}">${esc(c.who)} (${esc(c.year)})</button><div class="why">${esc(c.warn)}</div>${c.ref?"":ceFindBox(c)}</div>`).join(""), R.check.length>0)}
     ${sec("Format APA 7", fmt.length, fmt.map(x=>{ const r=ceRefText(x.r); const ref=R.refs.find(y=>y.text===r); return `<div class="it"><div style="display:flex;gap:8px;align-items:flex-start"><button class="lk" style="flex:1;text-align:left" data-cer="gor:${ref?idxOf(ref):-1}">${esc(ref?`${ref.surname} (${ref.year??"t.t."})`:r.slice(0,40))}</button><button class="btn sm" data-cer="fill:${x.i}">Lengkapi</button></div><div class="why">${x.iss.map(esc).join(" ")}</div>${chkBox(x.r)}</div>`; }).join("") + (E.rujukan.length?`<div class="acts" style="margin:10px 0 0 14px"><button class="btn sm primary" data-cer="tidy:0">Rapikan daftar rujukan ke APA 7</button></div>`:""), false)}
     ${sec("Tautan manual", mans.length, `<label class="toggle" style="margin:8px 0 0 14px;padding:6px 10px"><input type="checkbox" id="ceMark" ${C.mark!==false?"checked":""}><span class="small">Tandai sitasi dan rujukan di pratinjau</span></label>
       <p class="small muted" style="margin:6px 0 0 14px">Seperti EndNote: klik sitasi di pratinjau untuk melompat ke rujukannya. <b>Tautan manual:</b> klik sitasi merah lalu klik rujukannya; centang <b>Ubah tautan</b> untuk menautkan ulang sitasi yang sudah biru. Tautan manual ikut tersimpan di artikel .docx.</p>
       <label class="toggle" style="margin:6px 0 0 14px;padding:6px 10px"><input type="checkbox" id="ceManMode" ${C.manMode?"checked":""}><span class="small">Ubah tautan (klik sitasi mana pun, lalu rujukannya)</span></label>
       ${mans.map(([k,t])=>{ const o=R.list.find(x=>x.key===k); return `<div class="it">${esc(o?o.raw:k.replace("|"," "))} → ${esc(t.slice(0,60))}${t.length>60?"…":""} <button class="linkish" data-cer="unman:${encodeURIComponent(k)}">lepas</button></div>`; }).join("")}`, false)}
   </div>`;
+}
+/* ── telusuri sumber untuk sitasi yang belum ada di daftar rujukan ── */
+const CTX_STOP = new Set("yang dengan untuk dalam adalah bahwa tersebut terhadap kepada sebagai secara karena dapat lebih juga akan telah sudah oleh pada dari atau serta antara tidak masih yaitu yakni namun sehingga menjadi memiliki mempunyai merupakan melalui seperti setiap bahkan hanya sangat banyak beberapa penelitian peneliti menurut menyatakan mengatakan menjelaskan dijelaskan disebutkan studi kajian hasil temuan about their there which these those other being have with from that this were been into also than such more most using based among between within through".split(" "));
+function ctxKeywords(ctx, raw){
+  const t=fold(String(ctx||"").replace(raw||"", " ")).replace(/\([^)]*\)/g," ");
+  const seen=new Set(), out=[];
+  for (const w of t.split(/[^a-z0-9\-]+/)){ if (w.length<5 || CTX_STOP.has(w) || /^\d/.test(w) || seen.has(w)) continue; seen.add(w); out.push(w); if (out.length>=5) break; }
+  return out;
+}
+const citeSurname = who => (citeAuthors(String(who||"").replace(/\s+(?:et\s+al\.?|dkk\.?)\s*$/i,""))[0]||String(who||"")).trim().split(/\s+/).pop().replace(/[^\p{L}'’\-]/gu,"");
+const citeYearNum = y => /^\d{4}/.test(String(y)) ? +String(y).slice(0,4) : null;
+// tautan penelusuran ke layanan luar (tab baru)
+function citeSearchLinks(who, year, ctx, raw){
+  const sur=citeSurname(who), yr=citeYearNum(year), kw=ctxKeywords(ctx, raw).join(" ");
+  const q=encodeURIComponent([sur, yr, kw].filter(Boolean).join(" ")); const qa=encodeURIComponent(`author:"${sur}" ${kw}`.trim());
+  const L=[["Google Scholar",`https://scholar.google.com/scholar?q=${qa}${yr?`&as_ylo=${yr}&as_yhi=${yr}`:""}`],["Scite",`https://scite.ai/search?q=${q}`],["Consensus",`https://consensus.app/results/?q=${q}`],["SciSpace",`https://scispace.com/search?q=${q}`],["Semantic Scholar",`https://www.semanticscholar.org/search?q=${q}${yr?`&year%5B0%5D=${yr}&year%5B1%5D=${yr}`:""}`],["Crossref",`https://search.crossref.org/search/works?q=${q}&from_ui=yes`]];
+  return `<div class="acts" style="gap:4px 10px">${L.map(([n,u])=>`<a class="small" href="${esc(u)}" target="_blank" rel="noopener">${n} ↗</a>`).join("")}</div>`;
+}
+// nama penulis → "Family, G. G."
+function apaAuthorName(n){
+  n=String(n||"").replace(/\s+/g," ").trim(); if (!n) return "";
+  if (/,/.test(n)){ const [f,g]=n.split(/\s*,\s*/); return g ? `${f}, ${g.split(/[\s.\-]+/).filter(Boolean).map(x=>x[0].toUpperCase()+".").join(" ")}` : f; }
+  const p=n.split(" "); if (p.length===1) return p[0];
+  const fam=p.pop(); return `${fam}, ${p.map(x=>x[0].toUpperCase()+".").join(" ")}`;
+}
+function apaFromSource(s){
+  const au=(s.authors||[]).filter(Boolean).slice(0,20).map(apaAuthorName); const names = au.length<=1 ? (au[0]||"") : au.slice(0,-1).join(", ")+", & "+au[au.length-1];
+  const title=String(s.title||"").replace(/\s+/g," ").replace(/\.$/,"").trim(); const doi=s.doi?` https://doi.org/${String(s.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//i,"")}`:(s.url?` ${s.url}`:"");
+  const vol=s.volume?`, ${s.volume}`:"", iss=s.issue?`(${s.issue})`:"", pg=s.page?`, ${String(s.page).replace(/-/g,"–")}`:"";
+  const head = names ? `${names} (${s.year||"n.d."}).` : `${title}. (${s.year||"n.d."}).`;
+  if (s.journal) return `${head} ${names?title+". ":""}*${s.journal}${vol}*${iss}${pg}.${doi}`.replace(/\.\./g,".");
+  return `${head} ${names?`*${title}*.`:""}${s.publisher?` ${s.publisher}.`:""}${doi}`.replace(/\.\./g,".");
+}
+const crToSource = it => ({title:(it.title||[""])[0], authors:(it.author||[]).map(a=>a.family?`${a.family}, ${a.given||""}`:(a.name||"")), year:((it.issued||it.published||{})["date-parts"]||[[]])[0][0]||null, journal:(it["container-title"]||[""])[0]||"", volume:it.volume||"", issue:it.issue||"", page:it.page||"", doi:it.DOI||"", publisher:it.publisher||"", via:"Crossref"});
+async function ceFindSources(o){
+  const sur=citeSurname(o.who), yr=citeYearNum(o.year), kw=ctxKeywords(o.ctx, o.raw); const kq=kw.join(" ");
+  const out=[], errs=[]; const signal = undefined;
+  const add = (arr, via) => arr.forEach(s=>{ if (s && s.title) out.push({...s, via:s.via||via}); });
+  const jobs=[];
+  if (S.mcp){
+    jobs.push((async()=>{ const r=await S.mcp.callTool("Scite","search_literature",{term:`${sur} ${kq}`.trim(), limit:10, ...(yr?{date_from:String(yr)}:{}), user_intent:"reference_check"},{signal}); add(((r.payload&&r.payload.hits)||[]).map(h=>sciteToSource(h)), "Scite"); })().catch(e=>errs.push("Scite")));
+    jobs.push((async()=>{ const r=await S.mcp.callTool("Consensus","search",{query:`${kq} ${sur}`.trim().slice(0,480), ...(yr?{year_min:yr, year_max:yr}:{})},{signal}); add(parseConsensus(r.payload!==undefined?r.payload:"").map(p=>({...p, authors:p.authors&&p.authors.length?p.authors:String(p.authorsText||"").split(/\s*,\s*/).filter(Boolean)})), "Consensus"); })().catch(e=>errs.push("Consensus")));
+    jobs.push((async()=>{ const r=await S.mcp.callTool("SciSpace","search-papers",{query:`${sur} ${yr||""} ${kq}`.trim()},{signal}); add(papersIn(r.payload!==undefined ? r.payload : (r.content||[]).map(c=>c.text||"").join("\n")), "SciSpace"); })().catch(e=>errs.push("SciSpace")));
+  }
+  jobs.push((async()=>{ const u=`https://api.crossref.org/works?rows=10&query.author=${encodeURIComponent(sur)}${kq?`&query.bibliographic=${encodeURIComponent(kq)}`:""}${yr?`&filter=from-pub-date:${yr},until-pub-date:${yr}`:""}`; const r=await fetch(u,{headers:{Accept:"application/json"}}); if (!r.ok) throw new Error(r.status); const j=await r.json(); add((j.message.items||[]).map(crToSource), "Crossref"); })().catch(e=>errs.push("Crossref")));
+  await Promise.all(jobs);
+  const fs=fold(sur), kws=new Set(kw); const seen=new Set(); const res=[];
+  for (const s of out){
+    const k=(s.doi||"").toLowerCase()||titleKey(s.title); if (seen.has(k)) continue; seen.add(k);
+    const auF=(s.authors||[]).map(a=>fold(a)); const am = auF.some(a=>a.split(/[\s,]+/).includes(fs)) ? 3 : auF.some(a=>a.includes(fs)) ? 2 : 0;
+    const ym = yr && s.year ? (+s.year===yr ? 3 : Math.abs(+s.year-yr)<=1 ? 1 : 0) : 0;
+    const tw=nameWords(s.title); const kmatch=tw.filter(w=>kws.has(w)).length;
+    res.push({s, score:am*2+ym+kmatch, am, ym:+s.year===yr});
+  }
+  res.sort((a,b)=>b.score-a.score);
+  return {list:res.filter(r=>fs ? r.am>0 : r.score>=3).slice(0,6), errs, q:[sur,yr,kq].filter(Boolean).join(" ")};
+}
+async function ceFind(key){
+  const C=ceState(); if (!C.E) return; const R=ceResolve(C.E); const o=R.list.find(x=>x.key===key); if (!o) return;
+  C.find=C.find||{}; C.find[key]={busy:true}; render();
+  try{ C.find[key]=await ceFindSources(o); } catch(e){ C.find[key]={list:[], errs:[String(e.message||e)]}; }
+  render();
+}
+function ceFindAdd(key, i){
+  const C=ceState(), E=C.E; const f=(C.find||{})[key]; const r=f&&f.list[i]; if (!r) return;
+  const apa=apaFromSource(r.s); E.rujukan=[...E.rujukan, apa].sort((a,b)=>fold(ceRefText(a)).localeCompare(fold(ceRefText(b))));
+  (C.manual=C.manual||{})[key]=ceRefText(apa); delete C.find[key]; C.edited=true; C.linkRes=null;
+  toast("Rujukan ditambahkan dalam format APA 7 dan sitasinya langsung tertaut."); render();
+}
+function ceFindBox(o){
+  const C=ceState(); const f=(C.find||{})[o.key];
+  let box="";
+  if (f && f.busy) box=`<div class="prop">Menelusuri ${S.mcp?"Scite, Consensus, SciSpace, dan Crossref":"Crossref"}…</div>`;
+  else if (f){ box = `<div class="prop">${f.list.length?f.list.map((r,i)=>`<div style="margin:4px 0 8px"><div class="small">${mdInline(apaFromSource(r.s))}</div><div class="acts" style="margin-top:3px"><button class="btn sm primary" data-cer="fadd:${encodeURIComponent(o.key)}|${i}">Tambahkan ke Daftar Rujukan</button><span class="small muted">${esc(r.s.via||"")}${r.am&&r.ym?" · penulis dan tahun cocok":r.am?" · penulis cocok":""}</span></div></div>`).join(""):`Tidak ada hasil yang cocok untuk "${esc(f.q||"")}". Coba telusuri lewat tautan di atas.`}${f.errs&&f.errs.length?`<div class="small muted">Tidak dapat menghubungi: ${esc(f.errs.join(", "))}.</div>`:""}</div>`; }
+  return `${citeSearchLinks(o.who, o.year, o.ctx, o.raw)}<div class="acts"><button class="btn sm" data-cer="find:${encodeURIComponent(o.key)}" ${f&&f.busy?"disabled":""}>🔎 Cari &amp; tambahkan ke rujukan</button></div>${box}`;
 }
 /* ── laporan hasil review (.docx) ── */
 async function reviewDownloadAll(){
